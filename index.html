@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>VOLTAS: ELITE 450</title>
+    <style>
+        :root {
+            --gold: #ffcf33;
+            --rim: #ff4500;
+            --glass: rgba(255, 255, 255, 0.12);
+            --danger: #ff4b2b;
+            --accent: #00d2ff;
+        }
+        body, html { 
+            margin: 0; padding: 0; width: 100%; height: 100%; 
+            overflow: hidden; background: #000;
+            font-family: 'SF Pro Display', -apple-system, sans-serif; 
+            color: white; touch-action: none;
+        }
+        canvas { display: block; position: absolute; top: 0; left: 0; z-index: 1; }
+
+        /* --- VOLTAS START MENU --- */
+        #startMenu {
+            position: absolute; inset: 0; 
+            background: linear-gradient(135deg, #000428 0%, #004e92 100%);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 500; gap: 30px;
+        }
+        .logo-voltas { 
+            font-size: 5.5rem; font-weight: 900; letter-spacing: -3px; 
+            text-shadow: 0 0 30px var(--accent);
+        }
+
+        /* --- HUD SYSTEM --- */
+        .hud {
+            position: absolute; top: 20px; width: 100%;
+            display: flex; flex-direction: column; align-items: center; gap: 12px; 
+            pointer-events: none; z-index: 100;
+        }
+        .stats-bar { display: flex; gap: 15px; }
+        .capsule {
+            background: var(--glass); backdrop-filter: blur(30px);
+            padding: 14px 30px; border-radius: 100px; border: 1.5px solid rgba(255,255,255,0.2);
+            font-weight: 900; pointer-events: auto; box-shadow: 0 10px 40px rgba(0,0,0,0.7);
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275); cursor: pointer;
+            text-transform: uppercase; letter-spacing: 1.5px;
+        }
+        .capsule:active { transform: scale(0.92); border-color: var(--accent); }
+
+        /* --- PRESSURE TIMER --- */
+        #shotTimer {
+            position: absolute; top: 140px; font-size: 3.5rem; font-weight: 900;
+            color: var(--danger); display: none; text-shadow: 0 0 20px rgba(255,0,0,0.4);
+            z-index: 50;
+        }
+
+        /* --- VOLTAS ERROR MENU --- */
+        #errorMenu {
+            position: absolute; inset: 0; background: rgba(0,0,0,0.9);
+            display: none; flex-direction: column; justify-content: center; 
+            align-items: center; z-index: 400; gap: 20px;
+        }
+        .error-title { font-size: 3rem; color: var(--danger); font-weight: 900; }
+        .penalty-info { font-size: 1.2rem; opacity: 0.8; text-align: center; }
+
+        /* --- MARKET PANEL --- */
+        #marketContainer {
+            position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%);
+            width: 90%; max-width: 550px; display: none; flex-direction: column; 
+            gap: 25px; max-height: 60vh; overflow-y: auto; padding: 30px; z-index: 20;
+        }
+        .market-header { font-size: 1.2rem; font-weight: 900; text-align: center; color: var(--gold); }
+        .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; }
+        .swatch-box { 
+            aspect-ratio: 1; border-radius: 20px; border: 2px solid rgba(255,255,255,0.1);
+            display: flex; flex-direction: column; align-items: center; justify-content: center; 
+            cursor: pointer; transition: 0.3s; background: rgba(0,0,0,0.2);
+        }
+
+        #toast-notification {
+            position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 4rem; font-weight: 900; opacity: 0; pointer-events: none;
+            text-shadow: 0 15px 30px rgba(0,0,0,0.5); font-style: italic;
+            z-index: 200; transition: 0.2s;
+        }
+
+        @keyframes shake {
+            0% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            50% { transform: translateX(10px); }
+            75% { transform: translateX(-10px); }
+            100% { transform: translateX(0); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="startMenu">
+        <div class="logo-voltas">VOLTAS</div>
+        <div class="capsule" style="background: #fff; color: #000; font-size: 1.5rem;" onclick="startVoltas()">START NOW</div>
+    </div>
+
+    <div class="hud">
+        <div class="stats-bar">
+            <div class="capsule" style="color: var(--gold)">💰 <span id="coinCount">0</span></div>
+            <div class="capsule" onclick="toggleShop()">🛒 MARKET</div>
+            <div class="capsule" id="rbAction" onclick="gameEngine.doRebirth()">✨ RB: <span id="rbVal">0</span></div>
+        </div>
+        <div style="font-size: 0.8rem; font-weight: 800; letter-spacing: 1px;">
+            NEXT REBIRTH: <span id="rbCostLabel" style="color:var(--gold)">1000</span>
+        </div>
+    </div>
+
+    <div id="shotTimer">10.0</div>
+
+    <div id="marketContainer" class="capsule">
+        <div class="market-header">VOLTAS MARKET</div>
+        <div class="grid" id="ballList"></div>
+        <div class="grid" id="rimList" style="margin-top:20px;"></div>
+    </div>
+
+    <div id="errorMenu">
+        <div class="error-title">VOLTAS ERROR</div>
+        <div class="penalty-info">TIMEOUT OR MISS<br><span style="color:var(--danger)">-10 COINS</span></div>
+        <div class="capsule retry-btn" style="background:#fff; color:#000;" onclick="gameEngine.resetArena()">RETRY</div>
+    </div>
+
+    <div id="toast-notification">SWISH!</div>
+    <canvas id="mainStage"></canvas>
+
+<script>
+const gameEngine = {
+    canvas: document.getElementById('mainStage'),
+    ctx: document.getElementById('mainStage').getContext('2d'),
+    coins: 0, rebirths: 0, rebirthCost: 1000,
+    particles: [],
+    timer: 10.0, timerActive: false,
+    
+    activeBall: '#00d2ff', activeRim: '#ff4500', activeBG: 'linear-gradient(180deg, #000428 0%, #004e92 100%)',
+    
+    ball: { x: 0, y: 0, vx: 0, vy: 0, r: 22, active: false, launched: false, bounces: 0 },
+    hoop: { x: 0, y: 0, w: 110, h: 14, backboardW: 160, backboardH: 120 },
+    gravity: 0.48, friction: 0.78, wind: 0,
+    input: { isDragging: false, startX: 0, startY: 0, curX: 0, curY: 0 },
+
+    setup() {
+        this.canvas.width = window.innerWidth;
+        this.canvas.height = window.innerHeight;
+        document.body.style.background = this.activeBG;
+        this.initMarket();
+        this.resetArena();
+        this.runLoop();
+    },
+
+    initMarket() {
+        const colors = ['#00d2ff', '#ff4b2b', '#32ff7e', '#f1c40f', '#9b59b6', '#ffffff', '#ff9ff3', '#1a1a1a'];
+        const bGrid = document.getElementById('ballList');
+        colors.forEach(c => {
+            const node = this.createItemNode(c, 50, () => this.activeBall = c);
+            bGrid.appendChild(node);
+        });
+    },
+
+    createItemNode(color, price, callback) {
+        const div = document.createElement('div');
+        div.className = 'swatch-box';
+        div.style.backgroundColor = color;
+        div.onclick = () => {
+            if(this.coins >= price) { this.coins -= price; this.updateHUD(); callback(); this.triggerToast("UNLOCKED", "#fff"); }
+            else { this.triggerToast("POOR", "#ff4b2b"); }
+        };
+        return div;
+    },
+
+    updateHUD() {
+        document.getElementById('coinCount').innerText = Math.floor(this.coins);
+        document.getElementById('rbVal').innerText = this.rebirths;
+        document.getElementById('rbCostLabel').innerText = this.rebirthCost.toLocaleString();
+    },
+
+    doRebirth() {
+        if(this.coins >= this.rebirthCost) {
+            this.coins = 0; this.rebirths++; this.rebirthCost *= 8;
+            this.updateHUD(); this.triggerToast("EVOLVED!", "#f093fb");
+        }
+    },
+
+    resetArena() {
+        document.getElementById('errorMenu').style.display = 'none';
+        document.getElementById('shotTimer').style.display = 'none';
+        this.hoop.x = Math.random() * (this.canvas.width - 300) + 150;
+        this.hoop.y = Math.random() * (this.canvas.height * 0.4) + 180;
+        this.ball.x = (this.hoop.x > this.canvas.width / 2) ? 120 : this.canvas.width - 120;
+        this.ball.y = this.canvas.height - 150;
+        this.ball.vx = 0; this.ball.vy = 0;
+        this.ball.active = false; this.ball.launched = false; this.ball.bounces = 0;
+        this.timer = 10.0; this.timerActive = false;
+        this.wind = (Math.random() - 0.5) * 0.15;
+    },
+
+    triggerMiss() {
+        this.ball.active = false; this.timerActive = false;
+        this.coins = Math.max(0, this.coins - 10);
+        this.updateHUD();
+        document.getElementById('errorMenu').style.display = 'flex';
+    },
+
+    triggerToast(txt, color) {
+        const t = document.getElementById('toast-notification');
+        t.innerText = txt; t.style.color = color; t.style.opacity = 1;
+        setTimeout(() => t.style.opacity = 0, 1000);
+    },
+
+    spawnParticles(x, y, color) {
+        for(let i=0; i<15; i++) {
+            this.particles.push({
+                x, y, vx: (Math.random() - 0.5) * 8, vy: (Math.random() - 0.5) * 8,
+                life: 1.0, color
+            });
+        }
+    },
+
+    renderHoop() {
+        const c = this.ctx; const h = this.hoop;
+        c.save(); c.lineWidth = 8; c.strokeStyle = "rgba(255,255,255,0.8)";
+        c.strokeRect(h.x - (h.backboardW - h.w)/2, h.y - h.backboardH + 20, h.backboardW, h.backboardH);
+        c.fillStyle = "rgba(255,255,255,0.1)";
+        c.fillRect(h.x - (h.backboardW - h.w)/2, h.y - h.backboardH + 20, h.backboardW, h.backboardH);
+        c.strokeRect(h.x + 20, h.y - 50, h.w - 40, 45);
+        c.restore();
+
+        c.beginPath(); c.strokeStyle = "rgba(255,255,255,0.4)"; c.lineWidth = 2;
+        for(let i=0; i <= h.w; i += 15) {
+            c.moveTo(h.x + i, h.y + h.h); c.lineTo(h.x + h.w/2 + (i - h.w/2)*0.6, h.y + h.h + 50);
+        }
+        c.stroke();
+
+        c.save(); c.fillStyle = this.activeRim; c.shadowBlur = 25; c.shadowColor = this.activeRim;
+        c.beginPath(); c.roundRect(h.x - 10, h.y, h.w + 20, h.h + 4, 10); c.fill();
+        c.restore();
+    },
+
+    handlePhysics() {
+        if(!this.ball.active) return;
+        const b = this.ball;
+        b.vy += this.gravity; b.vx += this.wind;
+        b.x += b.vx; b.y += b.vy;
+
+        if(b.y > this.canvas.height - b.r || b.y < b.r) {
+            b.y = (b.y < b.r) ? b.r : this.canvas.height - b.r;
+            b.vy *= -this.friction; b.bounces++;
+            this.spawnParticles(b.x, b.y, '#fff');
+        }
+        if(b.x > this.canvas.width - b.r || b.x < b.r) {
+            b.x = (b.x < b.r) ? b.r : this.canvas.width - b.r;
+            b.vx *= -this.friction; b.bounces++;
+            this.spawnParticles(b.x, b.y, '#fff');
+        }
+
+        if(b.launched && !this.timerActive) { this.timerActive = true; document.getElementById('shotTimer').style.display = 'block'; }
+        if(this.timerActive) {
+            this.timer -= 1/60; document.getElementById('shotTimer').innerText = this.timer.toFixed(1);
+            if(this.timer <= 0) this.triggerMiss();
+        }
+
+        if(b.vy > 0 && b.x > this.hoop.x && b.x < this.hoop.x + this.hoop.w && b.y > this.hoop.y - 20 && b.y < this.hoop.y + 20) {
+            if(b.bounces >= 1) {
+                this.ball.active = false; this.coins += (10 * (1 + this.rebirths));
+                this.updateHUD(); this.triggerToast("SWISH!", "#00d2ff");
+                setTimeout(() => this.resetArena(), 1000);
+            } else { this.triggerMiss(); }
+        }
+        if(b.y > this.canvas.height + 80) this.triggerMiss();
+    },
+
+    runLoop() {
+        const c = this.ctx; c.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        this.renderHoop(); this.handlePhysics();
+        
+        this.particles.forEach((p, i) => {
+            p.x += p.vx; p.y += p.vy; p.life -= 0.02;
+            if(p.life <= 0) this.particles.splice(i, 1);
+            else { c.globalAlpha = p.life; c.fillStyle = p.color; c.fillRect(p.x, p.y, 4, 4); c.globalAlpha = 1.0; }
+        });
+
+        const b = this.ball;
+        c.save(); c.fillStyle = this.activeBall; c.shadowBlur = 25; c.shadowColor = this.activeBall;
+        c.beginPath(); c.arc(b.x, b.y, b.r, 0, Math.PI*2); c.fill();
+        c.restore();
+
+        if(this.input.isDragging) {
+            let px = this.ball.x, py = this.ball.y;
+            let pvx = (this.input.startX - this.input.curX) * 0.17, pvy = (this.input.startY - this.input.curY) * 0.17;
+            c.setLineDash([8, 15]); c.beginPath(); c.moveTo(px, py);
+            for(let i=0; i<40; i++) { pvy += this.gravity; px += pvx; py += pvy; c.lineTo(px, py); }
+            c.strokeStyle = "rgba(255,255,255,0.7)"; c.stroke(); c.setLineDash([]);
+        }
+        requestAnimationFrame(() => this.runLoop());
+    }
+};
+
+function startVoltas() { document.getElementById('startMenu').style.display = 'none'; gameEngine.setup(); }
+function toggleShop() { const m = document.getElementById('marketContainer'); m.style.display = (m.style.display === 'flex') ? 'none' : 'flex'; }
+
+window.addEventListener('touchstart', e => {
+    if(gameEngine.ball.launched || document.getElementById('marketContainer').style.display === 'flex') return;
+    gameEngine.input.isDragging = true; gameEngine.input.startX = e.touches[0].clientX; gameEngine.input.startY = e.touches[0].clientY;
+    gameEngine.input.curX = gameEngine.input.startX; gameEngine.input.curY = gameEngine.input.startY;
+});
+window.addEventListener('touchmove', e => { if(gameEngine.input.isDragging) { gameEngine.input.curX = e.touches[0].clientX; gameEngine.input.curY = e.touches[0].clientY; }});
+window.addEventListener('touchend', () => {
+    if(!gameEngine.input.isDragging) return; gameEngine.input.isDragging = false;
+    const vx = (gameEngine.input.startX - gameEngine.input.curX) * 0.17;
+    const vy = (gameEngine.input.startY - gameEngine.input.curY) * 0.17;
+    if(Math.abs(vx) > 1 || Math.abs(vy) > 1) { gameEngine.ball.vx = vx; gameEngine.ball.vy = vy; gameEngine.ball.active = true; gameEngine.ball.launched = true; }
+});
+</script>
+</body>
+</html>
